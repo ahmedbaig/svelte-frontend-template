@@ -147,7 +147,10 @@ class Burst {
         mote.accent ? this.#palette.accent : this.#palette.ink,
         alpha * (mote.accent ? 0.8 : 0.42)
       );
-      ctx.fillRect(x, y, mote.size, mote.size);
+      const r = mote.size / 2;
+      ctx.beginPath();
+      ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

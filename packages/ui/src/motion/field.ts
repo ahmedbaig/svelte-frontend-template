@@ -68,8 +68,11 @@ in float v_alpha;
 in float v_accent;
 out vec4 color;
 void main() {
+  float d = length(gl_PointCoord - 0.5);
+  if (d > 0.5) discard;
+  float a = v_alpha * smoothstep(0.5, 0.32, d);
   vec3 tint = mix(u_ink, u_accent, v_accent);
-  color = vec4(tint * v_alpha, v_alpha);
+  color = vec4(tint * a, a);
 }`;
 
 export function gridFor(
