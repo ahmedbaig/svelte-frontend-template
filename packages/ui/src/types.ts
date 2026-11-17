@@ -76,7 +76,7 @@ export interface DissolveParams {
   delay?: number;
   mode?: DissolveMode;
   spread?: number;
-  distortion?: number;
+  cell?: number;
 }
 
 export interface LiquidParams {
@@ -93,4 +93,5 @@ export interface Mote {
   size: number;
   phase: number;
   accent: boolean;
+  at: number;
 }

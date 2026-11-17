@@ -14,10 +14,12 @@ export const FIELD_PULSE_DECAY = 1.6;
 export const FIELD_SLOW_FRAME_MS = 24;
 export const FIELD_BUDGET_FRAMES = 90;
 
-export const DISSOLVE_DURATION_MS = 620;
-export const DISSOLVE_MOTES = 640;
+export const DISSOLVE_DURATION_MS = 720;
+export const DISSOLVE_MOTES = 1400;
 export const DISSOLVE_SPREAD_PX = 56;
-export const DISSOLVE_DISTORTION = 36;
+export const DISSOLVE_CELL_PX = 4;
+export const DISSOLVE_SOFTNESS = 0.12;
+export const DISSOLVE_MAX_CELLS = 40000;
 export const LIQUID_THRESHOLD_PX = 24;
 export const LIQUID_DURATION_MS = 520;
 

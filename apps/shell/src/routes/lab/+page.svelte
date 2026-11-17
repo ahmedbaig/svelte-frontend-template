@@ -16,7 +16,7 @@
       <Eyebrow index={0}>Lab</Eyebrow>
       <h1>Particle <em>waves</em></h1>
       <p class="note">
-        Background field, container dissolve and resize distortion. Click anywhere to ripple.
+        Background field, containers shattering into dots and reforming. Click anywhere to ripple.
       </p>
     </header>
 

@@ -1,9 +1,11 @@
 import type { ActionReturn } from 'svelte/action';
 import type { TransitionConfig } from 'svelte/transition';
 import {
-  DISSOLVE_DISTORTION,
+  DISSOLVE_CELL_PX,
   DISSOLVE_DURATION_MS,
+  DISSOLVE_MAX_CELLS,
   DISSOLVE_MOTES,
+  DISSOLVE_SOFTNESS,
   DISSOLVE_SPREAD_PX,
   LIQUID_DURATION_MS,
   LIQUID_THRESHOLD_PX
@@ -11,8 +13,14 @@ import {
 import type { DissolveParams, FieldPalette, LiquidParams, Mote } from '../types';
 import { prefersReducedMotion, readPalette, toCss } from './palette';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-let filterSeq = 0;
+const MASK_PROPS = ['maskImage', 'maskSize', 'maskRepeat', 'maskPosition', 'maskComposite'] as const;
+const WEBKIT_MASK_PROPS = [
+  'webkitMaskImage',
+  'webkitMaskSize',
+  'webkitMaskRepeat',
+  'webkitMaskPosition',
+  'webkitMaskComposite'
+] as const;
 
 export function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
@@ -20,6 +28,15 @@ export function easeOutCubic(t: number): number {
 
 export function moteAlpha(appear: number): number {
   return Math.max(0, Math.min(1, 4 * appear * (1 - appear)));
+}
+
+export function cellAlpha(threshold: number, progress: number, softness = DISSOLVE_SOFTNESS): number {
+  return Math.max(0, Math.min(1, (threshold - progress) / softness + 1));
+}
+
+export function shatterThreshold(x: number, width: number, random = Math.random): number {
+  const sweep = width > 0 ? x / width : 0;
+  return Math.min(0.98, 0.02 + random() * 0.72 + sweep * 0.24);
 }
 
 export function makeMotes(
@@ -30,136 +47,160 @@ export function makeMotes(
 ): Mote[] {
   return Array.from({ length: count }, () => {
     const angle = random() * Math.PI * 2;
-    const speed = 0.4 + random() * 0.8;
+    const speed = 0.35 + random() * 0.9;
+    const x = random() * width;
     return {
-      x: random() * width,
+      x,
       y: random() * height,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 0.25,
-      size: 1.2 + random() * 2.2,
+      vy: Math.sin(angle) * speed - 0.45,
+      size: 0.8 + random() * 1.8,
       phase: random() * Math.PI * 2,
-      accent: random() > 0.86
+      accent: random() > 0.88,
+      at: shatterThreshold(x, width, random)
     };
   });
 }
 
-class Burst {
+class Shatter {
   readonly #node: HTMLElement;
   readonly #canvas: HTMLCanvasElement;
   readonly #ctx: CanvasRenderingContext2D | null;
-  readonly #svg: SVGSVGElement;
-  readonly #turbulence: SVGFETurbulenceElement;
-  readonly #displace: SVGFEDisplacementMapElement;
+  readonly #mask: HTMLCanvasElement;
+  readonly #maskCtx: CanvasRenderingContext2D | null;
+  readonly #maskData: ImageData | null;
+  readonly #thresholds: Float32Array;
   readonly #motes: Mote[];
   readonly #palette: FieldPalette;
   readonly #spread: number;
-  readonly #distortion: number;
+  readonly #cell: number;
   readonly #width: number;
   readonly #height: number;
-  readonly #previousFilter: string;
+  readonly #saved = new Map<string, string>();
   #ended = false;
 
-  constructor(node: HTMLElement, spread: number, distortion: number) {
+  constructor(node: HTMLElement, spread: number, cellPx: number) {
     this.#node = node;
     this.#spread = spread;
-    this.#distortion = distortion;
     this.#palette = readPalette(node);
     const rect = node.getBoundingClientRect();
-    this.#width = rect.width;
-    this.#height = rect.height;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.#width = Math.max(1, rect.width);
+    this.#height = Math.max(1, rect.height);
+    const area = this.#width * this.#height;
+    this.#cell = Math.max(cellPx, Math.sqrt(area / DISSOLVE_MAX_CELLS));
+    const cols = Math.max(1, Math.ceil(this.#width / this.#cell));
+    const rows = Math.max(1, Math.ceil(this.#height / this.#cell));
 
+    this.#thresholds = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        this.#thresholds[r * cols + c] = shatterThreshold(c, cols);
+      }
+    }
+    this.#mask = document.createElement('canvas');
+    this.#mask.width = cols;
+    this.#mask.height = rows;
+    this.#maskCtx = this.#mask.getContext('2d');
+    this.#maskData = this.#maskCtx?.createImageData(cols, rows) ?? null;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     this.#canvas = document.createElement('canvas');
     Object.assign(this.#canvas.style, {
       position: 'fixed',
       left: `${rect.left - spread}px`,
       top: `${rect.top - spread}px`,
-      width: `${rect.width + spread * 2}px`,
-      height: `${rect.height + spread * 2}px`,
+      width: `${this.#width + spread * 2}px`,
+      height: `${this.#height + spread * 2}px`,
       pointerEvents: 'none',
       zIndex: '9999'
     });
-    this.#canvas.width = Math.round((rect.width + spread * 2) * dpr);
-    this.#canvas.height = Math.round((rect.height + spread * 2) * dpr);
+    this.#canvas.width = Math.round((this.#width + spread * 2) * dpr);
+    this.#canvas.height = Math.round((this.#height + spread * 2) * dpr);
     this.#canvas.setAttribute('aria-hidden', 'true');
     this.#ctx = this.#canvas.getContext('2d');
     this.#ctx?.scale(dpr, dpr);
     document.body.append(this.#canvas);
 
-    const id = `dash-distort-${++filterSeq}`;
-    this.#svg = document.createElementNS(SVG_NS, 'svg');
-    this.#svg.setAttribute('aria-hidden', 'true');
-    Object.assign(this.#svg.style, { position: 'absolute', width: '0', height: '0' });
-    const filter = document.createElementNS(SVG_NS, 'filter');
-    filter.id = id;
-    for (const [key, value] of Object.entries({
-      x: '-10%',
-      y: '-10%',
-      width: '120%',
-      height: '120%'
-    })) {
-      filter.setAttribute(key, value);
-    }
-    this.#turbulence = document.createElementNS(SVG_NS, 'feTurbulence');
-    this.#turbulence.setAttribute('type', 'fractalNoise');
-    this.#turbulence.setAttribute('numOctaves', '2');
-    this.#turbulence.setAttribute('seed', String(filterSeq % 97));
-    this.#turbulence.setAttribute('result', 'noise');
-    this.#displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
-    this.#displace.setAttribute('in', 'SourceGraphic');
-    this.#displace.setAttribute('in2', 'noise');
-    this.#displace.setAttribute('xChannelSelector', 'R');
-    this.#displace.setAttribute('yChannelSelector', 'G');
-    filter.append(this.#turbulence, this.#displace);
-    this.#svg.append(filter);
-    document.body.append(this.#svg);
-    this.#previousFilter = node.style.filter;
-    node.style.filter = `url(#${id})`;
+    const style = node.style as unknown as Record<string, string>;
+    for (const key of [...MASK_PROPS, ...WEBKIT_MASK_PROPS]) this.#saved.set(key, style[key] ?? '');
 
-    const count = Math.round(
-      Math.min(DISSOLVE_MOTES, Math.max(60, (rect.width * rect.height) / 900))
-    );
-    this.#motes = makeMotes(rect.width, rect.height, count);
+    const count = Math.round(Math.min(DISSOLVE_MOTES, Math.max(120, area / 260)));
+    this.#motes = makeMotes(this.#width, this.#height, count);
   }
 
-  frame(appear: number, time: number): void {
-    if (this.#ended) return;
-    const scatter = 1 - appear;
-    const wave = time * 6;
-    this.#turbulence.setAttribute(
-      'baseFrequency',
-      `${(0.008 + scatter * 0.01).toFixed(4)} ${(0.022 + Math.sin(wave) * 0.006).toFixed(4)}`
-    );
-    this.#displace.setAttribute('scale', (this.#distortion * scatter ** 1.4).toFixed(2));
+  #paintMask(progress: number): void {
+    const data = this.#maskData;
+    const ctx = this.#maskCtx;
+    if (!data || !ctx) return;
+    const px = data.data;
+    for (let i = 0; i < this.#thresholds.length; i++) {
+      px[i * 4 + 3] = Math.round(cellAlpha(this.#thresholds[i], progress) * 255);
+    }
+    ctx.putImageData(data, 0, 0);
+    const radius = this.#cell * (0.75 - Math.min(1, progress * 1.6) * 0.4);
+    const dots = `radial-gradient(circle at center, #000 ${radius.toFixed(2)}px, transparent ${(radius + 0.9).toFixed(2)}px)`;
+    const image = `url(${this.#mask.toDataURL()}), ${dots}`;
+    const size = `100% 100%, ${this.#cell.toFixed(2)}px ${this.#cell.toFixed(2)}px`;
+    const style = this.#node.style as unknown as Record<string, string>;
+    style.maskImage = image;
+    style.webkitMaskImage = image;
+    style.maskSize = size;
+    style.webkitMaskSize = size;
+    style.maskRepeat = 'no-repeat, repeat';
+    style.webkitMaskRepeat = 'no-repeat, repeat';
+    style.maskPosition = '0 0, 0 0';
+    style.webkitMaskPosition = '0 0, 0 0';
+    style.maskComposite = 'intersect';
+    style.webkitMaskComposite = 'source-in';
+  }
 
+  #paintMotes(progress: number, time: number): void {
     const ctx = this.#ctx;
     if (!ctx) return;
     const pad = this.#spread;
     ctx.clearRect(0, 0, this.#width + pad * 2, this.#height + pad * 2);
-    const alpha = moteAlpha(appear);
-    if (alpha <= 0.01) return;
-    const travel = easeOutCubic(scatter) * pad * 1.6;
     for (const mote of this.#motes) {
-      const sway = Math.sin(wave + mote.phase + mote.x * 0.02) * 6 * scatter;
-      const x = pad + mote.x + mote.vx * travel + sway;
-      const y = pad + mote.y + mote.vy * travel + Math.cos(wave + mote.phase) * 4 * scatter;
+      const age = progress - mote.at;
+      if (age <= 0) continue;
+      const life = Math.min(1, age / 0.42);
+      const alpha = Math.min(1, age / 0.04) * (1 - life);
+      if (alpha <= 0.01) continue;
+      const travel = easeOutCubic(life) * pad * 1.4;
+      const drift = Math.sin(time * 5 + mote.phase) * 3 * life;
+      const x = pad + mote.x + mote.vx * travel + drift;
+      const y = pad + mote.y + mote.vy * travel;
       ctx.fillStyle = toCss(
         mote.accent ? this.#palette.accent : this.#palette.ink,
-        alpha * (mote.accent ? 0.8 : 0.42)
+        alpha * (mote.accent ? 0.85 : 0.5)
       );
-      const r = mote.size / 2;
+      const r = mote.size * (1 - life * 0.5);
       ctx.beginPath();
-      ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  frame(appear: number, time: number): void {
+    if (this.#ended) return;
+    const progress = Math.max(0, Math.min(1, 1 - appear));
+    if (progress <= 0.001) {
+      this.#restoreMask();
+    } else {
+      this.#paintMask(progress);
+    }
+    this.#paintMotes(progress, time);
+  }
+
+  #restoreMask(): void {
+    const style = this.#node.style as unknown as Record<string, string>;
+    for (const [key, value] of this.#saved) style[key] = value;
   }
 
   end(): void {
     if (this.#ended) return;
     this.#ended = true;
-    this.#node.style.filter = this.#previousFilter;
+    this.#restoreMask();
     this.#canvas.remove();
-    this.#svg.remove();
   }
 }
 
@@ -173,20 +214,17 @@ export function dissolve(
   if (prefersReducedMotion()) {
     return { delay, duration: Math.min(duration, 160), css: (t) => `opacity: ${t}` };
   }
-  let burst: Burst | null = null;
+  let burst: Shatter | null = null;
   const spread = params.spread ?? DISSOLVE_SPREAD_PX;
-  const distortion = params.distortion ?? DISSOLVE_DISTORTION;
+  const cell = params.cell ?? DISSOLVE_CELL_PX;
   const finished = options.direction === 'out' ? 0 : 1;
   const safety = setTimeout(() => burst?.end(), delay + duration + 250);
   return {
     delay,
     duration,
-    css: (t) => {
-      const shown = easeOutCubic(t);
-      return `opacity: ${shown}; transform: translateY(${(1 - shown) * 6}px)`;
-    },
+    css: (t) => `opacity: ${Math.min(1, t * 3)}`,
     tick: (t) => {
-      burst ??= new Burst(node, spread, distortion);
+      burst ??= new Shatter(node, spread, cell);
       burst.frame(t, t * (duration / 1000));
       if (t === finished) {
         clearTimeout(safety);
@@ -198,11 +236,11 @@ export function dissolve(
 
 export function pulse(node: HTMLElement, duration = LIQUID_DURATION_MS): void {
   if (prefersReducedMotion() || typeof requestAnimationFrame !== 'function') return;
-  const burst = new Burst(node, DISSOLVE_SPREAD_PX * 0.6, DISSOLVE_DISTORTION * 0.7);
+  const burst = new Shatter(node, DISSOLVE_SPREAD_PX * 0.6, DISSOLVE_CELL_PX);
   const start = performance.now();
   const step = (now: number) => {
     const t = Math.min(1, (now - start) / duration);
-    burst.frame(1 - Math.sin(Math.PI * t) * 0.55, t * (duration / 1000));
+    burst.frame(1 - Math.sin(Math.PI * t) * 0.45, t * (duration / 1000));
     if (t < 1) requestAnimationFrame(step);
     else burst.end();
   };
