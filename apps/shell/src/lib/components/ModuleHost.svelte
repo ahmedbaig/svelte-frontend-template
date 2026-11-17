@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ManifestEntry, ModuleContext, ModuleHandle } from '@dashboard/sdk';
-  import { EmptyState, Panel, liquid } from '@dashboard/ui';
+  import { EmptyState, Panel } from '@dashboard/ui';
   import { untrack } from 'svelte';
   import { loadModule } from '../shell/load-module.ts';
   import type { ModuleStatus } from '../types.ts';
@@ -48,7 +48,7 @@
   });
 </script>
 
-<div class="host" data-module-host={entry.id} data-status={status} use:liquid={{ key: status }}>
+<div class="host" data-module-host={entry.id} data-status={status}>
   {#if status === 'loading'}
     <p class="loading">Loading {entry.title}</p>
   {:else if status === 'error'}

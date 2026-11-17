@@ -69,29 +69,9 @@ export interface Ripple {
   at: number;
 }
 
-export type DissolveMode = 'in' | 'out' | 'pulse';
-
-export interface DissolveParams {
+export interface EnterParams {
   duration?: number;
   delay?: number;
-  mode?: DissolveMode;
-  spread?: number;
-  cell?: number;
-}
-
-export interface LiquidParams {
-  key?: unknown;
-  threshold?: number;
-  duration?: number;
-}
-
-export interface Mote {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  phase: number;
-  accent: boolean;
-  at: number;
+  x?: number;
+  y?: number;
 }

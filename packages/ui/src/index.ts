@@ -17,7 +17,7 @@ export { default as Toast } from './components/Toast.svelte';
 export { default as Toaster } from './components/Toaster.svelte';
 export { default as Toggle } from './components/Toggle.svelte';
 export * from './constants';
-export * from './motion/dissolve';
+export * from './motion/enter';
 export {
   ParticleField as ParticleFieldEngine,
   FrameBudget,

@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { Button, Eyebrow, Panel, ParticleField, Stat, dissolve, liquid } from '@dashboard/ui';
+  import {
+    Button,
+    Eyebrow,
+    Panel,
+    ParticleField,
+    Stat,
+    enter
+  } from '@dashboard/ui';
 
   let field = $state<ReturnType<typeof ParticleField>>();
   let shown = $state(true);
@@ -29,7 +36,7 @@
 
     <div class="stage">
       {#if shown}
-        <div class="slot" transition:dissolve data-lab-panel>
+        <div class="slot" transition:enter data-lab-panel>
           <Panel>
             <Eyebrow index={1}>Container</Eyebrow>
             <p class="title">Dissolves into particles and reforms with a ripple</p>
@@ -37,7 +44,7 @@
         </div>
       {/if}
 
-      <div class={['slot', { wide }]} use:liquid={{ key: version }} data-lab-liquid>
+      <div class={['slot', { wide }]} data-lab-liquid>
         <Panel>
           <Eyebrow index={2}>Liquid</Eyebrow>
           <Stat label="Version" value={String(version)} />

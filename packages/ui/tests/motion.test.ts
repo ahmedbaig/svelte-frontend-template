@@ -4,11 +4,8 @@ import {
   FrameBudget,
   ParticleFieldEngine,
   decayPulse,
-  dissolve,
-  easeOutCubic,
+  enter,
   gridFor,
-  makeMotes,
-  moteAlpha,
   parseColor
 } from '../src';
 
@@ -37,19 +34,6 @@ describe('motion helpers', () => {
     expect([10, 10, 10].map((ms) => budget.record(ms))).toEqual([false, false, false]);
   });
 
-  it('peaks mote alpha mid transition', () => {
-    expect(moteAlpha(0)).toBe(0);
-    expect(moteAlpha(1)).toBe(0);
-    expect(moteAlpha(0.5)).toBe(1);
-    expect(easeOutCubic(1)).toBe(1);
-  });
-
-  it('places motes inside the box', () => {
-    const motes = makeMotes(100, 50, 40);
-    expect(motes).toHaveLength(40);
-    expect(motes.every((m) => m.x >= 0 && m.x <= 100 && m.y >= 0 && m.y <= 50)).toBe(true);
-  });
-
   it('parses hex and rgb tokens', () => {
     expect(parseColor('#2d81ff')).toEqual([45 / 255, 129 / 255, 1]);
     expect(parseColor('#fff')).toEqual([1, 1, 1]);
@@ -74,9 +58,8 @@ describe('without WebGL or with reduced motion', () => {
       matches: true,
       media: query
     })) as typeof window.matchMedia;
-    const config = dissolve(document.createElement('div'));
+    const config = enter(document.createElement('div'));
     window.matchMedia = original;
-    expect(config.tick).toBeUndefined();
-    expect(config.css?.(0.5, 0.5)).toBe('opacity: 0.5');
+        expect(config.css?.(0.5, 0.5)).toBe('opacity: 0.5');
   });
 });

@@ -7,7 +7,14 @@
   import { apiBase, authMode, manifestUrl } from '#lib/env.ts';
   import { Shell, provideShell } from '#lib/shell/shell.svelte.ts';
   import { canDevLogin } from '@dashboard/sdk';
-  import { Button, EmptyState, Panel, ParticleField, Splash, dissolve } from '@dashboard/ui';
+  import {
+    Button,
+    EmptyState,
+    Panel,
+    ParticleField,
+    Splash,
+    enter
+  } from '@dashboard/ui';
   import { onMount, type Snippet } from 'svelte';
 
   let { children }: { children: Snippet } = $props();
@@ -48,7 +55,7 @@
           <Button size="sm" onclick={() => shell.session.logout()}>Sign out</Button>
         </header>
         {#key route}
-          <main in:dissolve>{@render children()}</main>
+          <main in:enter>{@render children()}</main>
         {/key}
       </div>
     </div>

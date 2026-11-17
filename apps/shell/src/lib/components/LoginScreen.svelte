@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DevLoginValues, LoginValues } from '@dashboard/ui';
-  import { DevLogin, LoginForm, ParticleField, dissolve } from '@dashboard/ui';
+  import { DevLogin, LoginForm, ParticleField, enter } from '@dashboard/ui';
   import { DEV_SCOPES, DEV_SELECTED_SCOPES, LOGIN_PULSE } from '../constants.ts';
   import type { Shell } from '../shell/shell.svelte.ts';
 
@@ -38,7 +38,7 @@
 
 <div class="screen" data-login-screen>
   <ParticleField bind:this={field} density={1.1} amplitude={1.2} />
-  <div class="card" in:dissolve={{ duration: 760 }}>
+  <div class="card" in:enter>
     {#if session.mode === 'dev' && devLoginAllowed}
       <DevLogin scopes={DEV_SCOPES} selected={DEV_SELECTED_SCOPES} {busy} onlogin={devLogin} />
     {:else}
