@@ -1,8 +1,5 @@
-<script lang="ts" module>
-  export type DotStatus = 'ok' | 'live' | 'pending' | 'down';
-</script>
-
 <script lang="ts">
+  import type { DotStatus } from '../types';
   interface Props {
     status: DotStatus;
     label?: string;

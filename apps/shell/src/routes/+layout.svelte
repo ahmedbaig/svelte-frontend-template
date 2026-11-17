@@ -1,20 +1,24 @@
 <script lang="ts">
   import '@dashboard/ui/styles.css';
-  import { apiBase, manifestUrl } from '$lib/env';
-  import Rail from '$lib/Rail.svelte';
-  import { Shell, provideShell } from '$lib/shell.svelte';
+  import { page } from '$app/state';
+  import LoginScreen from '#lib/components/LoginScreen.svelte';
+  import Rail from '#lib/components/Rail.svelte';
+  import { LAB_PATH, ROUTE_PULSE, SPLASH_MIN_MS } from '#lib/constants.ts';
+  import { apiBase, authMode, manifestUrl } from '#lib/env.ts';
+  import { Shell, provideShell } from '#lib/shell/shell.svelte.ts';
   import { canDevLogin } from '@dashboard/sdk';
-  import { Button, DevLogin, EmptyState, Panel, Splash } from '@dashboard/ui';
+  import { Button, EmptyState, Panel, ParticleField, Splash, dissolve } from '@dashboard/ui';
   import { onMount, type Snippet } from 'svelte';
 
   let { children }: { children: Snippet } = $props();
 
-  const SPLASH_MIN_MS = 600;
-  const devScopes = ['posts:read', 'posts:write', 'tv:watch'];
-  const shell = provideShell(new Shell(apiBase, manifestUrl));
+  const shell = provideShell(new Shell({ apiBase, manifestUrl, authMode }));
   const devLoginAllowed = canDevLogin(location.hostname);
+  const route = $derived(page.url.pathname);
+  const isLab = $derived(route.startsWith(LAB_PATH));
 
   let ready = $state(false);
+  let field = $state<ReturnType<typeof ParticleField>>();
 
   onMount(() => {
     const minimum = new Promise((resolve) => setTimeout(resolve, SPLASH_MIN_MS));
@@ -22,51 +26,57 @@
       ready = true;
     });
   });
+
+  $effect(() => {
+    void route;
+    field?.pulse(ROUTE_PULSE);
+  });
 </script>
 
-<Splash visible={!ready} title="Home" accent="dashboard" status="Loading session" />
+<Splash visible={!ready && !isLab} title="Home" accent="dashboard" status="Loading session" />
 
-{#if ready}
+{#if isLab}
+  {@render children()}
+{:else if ready}
   {#if shell.session.user}
     <div class="frame">
+      <ParticleField bind:this={field} fixed density={0.6} amplitude={0.8} interactive={false} />
       <Rail modules={shell.modules} />
       <div class="main">
         <header class="top">
           <span class="label">{shell.session.user.name} — {shell.session.user.email}</span>
           <Button size="sm" onclick={() => shell.session.logout()}>Sign out</Button>
         </header>
-        <main>{@render children()}</main>
+        {#key route}
+          <main in:dissolve>{@render children()}</main>
+        {/key}
       </div>
     </div>
-  {:else if shell.session.status === 'signed-out' && devLoginAllowed}
-    <div class="center">
-      <DevLogin
-        scopes={devScopes}
-        selected={['posts:read', 'posts:write']}
-        onlogin={(values) => shell.session.devLogin(values)}
-      />
-    </div>
-  {:else}
+  {:else if shell.session.status === 'error'}
     <div class="center">
       <Panel>
         <EmptyState
-          label={shell.session.error?.code ?? '401'}
-          title={shell.session.status === 'error' ? 'Could not load the session' : 'Signed out'}
-          message={shell.session.error?.message ?? 'Sign in to continue.'}
+          label={shell.session.error?.code ?? '500'}
+          title="Could not load the session"
+          message={shell.session.error?.message ?? 'Try again in a moment.'}
         />
       </Panel>
     </div>
+  {:else}
+    <LoginScreen {shell} {devLoginAllowed} />
   {/if}
 {/if}
 
 <style>
   .frame {
+    position: relative;
     display: grid;
     grid-template-columns: 200px minmax(0, 1fr);
     min-height: 100vh;
   }
 
   .main {
+    position: relative;
     min-width: 0;
     padding: 20px var(--space-gutter) 64px;
   }

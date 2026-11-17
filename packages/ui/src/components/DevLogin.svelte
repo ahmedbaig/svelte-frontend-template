@@ -1,13 +1,5 @@
-<script lang="ts" module>
-  export interface DevLoginValues {
-    email: string;
-    name: string;
-    roles: string[];
-    features: string[];
-  }
-</script>
-
 <script lang="ts">
+  import type { DevLoginValues } from '../types';
   import Button from './Button.svelte';
   import Eyebrow from './Eyebrow.svelte';
   import Input from './Input.svelte';

@@ -1,7 +1,7 @@
 import type { ModuleContext, ModuleHandle } from '@dashboard/sdk';
 import { mount as mountComponent, unmount as unmountComponent } from 'svelte';
 import PostsModule from './lib/PostsModule.svelte';
-import { moduleInfo } from './lib/module-info';
+import { moduleInfo } from './lib/constants';
 
 export const id = moduleInfo.id;
 

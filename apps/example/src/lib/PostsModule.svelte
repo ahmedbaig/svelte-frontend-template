@@ -1,7 +1,7 @@
 <script lang="ts">
   import { hasScope, type ModuleContext } from '@dashboard/sdk';
   import { Button, EmptyState, Panel, Toaster, createToaster } from '@dashboard/ui';
-  import { moduleInfo } from './module-info';
+  import { moduleInfo } from './constants';
   import PostsView from './posts/PostsView.svelte';
 
   interface Props {

@@ -1,29 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { errors, type FieldError } from './http.ts';
-
-export interface Post {
-  id: string;
-  authorId: string;
-  title: string;
-  body: string;
-  views: number;
-  published: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface PostInput {
-  title: string;
-  body: string;
-  published: boolean;
-}
-
-export interface ListQuery {
-  take: number;
-  skip: number;
-  published?: boolean;
-  q?: string;
-}
+import { PATH_POSTS } from '../constants.ts';
+import { errors, readJson, sendEmpty, sendJson } from '../http.ts';
+import type { FieldError, MockCall, MockFeature } from '../types.ts';
+import type { ListQuery, Post, PostInput } from './types.ts';
 
 const seedTitles = [
   'Welcome to the dashboard',
@@ -144,3 +123,73 @@ export function createPostStore(now: () => Date = () => new Date()) {
 }
 
 export type PostStore = ReturnType<typeof createPostStore>;
+
+function intParam(value: string | null, fallback: number, max: number): number {
+  const parsed = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, max) : fallback;
+}
+
+function boolParam(value: string | null): boolean | undefined {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return undefined;
+}
+
+export function postsFeature(posts: PostStore = createPostStore()): MockFeature {
+  const item = new RegExp(`^${PATH_POSTS}/([^/]+)$`);
+
+  async function list({ method, url, res, ctx, hub, req, requireScope }: MockCall) {
+    if (method === 'GET') {
+      requireScope('posts:read');
+      return sendJson(
+        res,
+        200,
+        posts.list({
+          take: intParam(url.searchParams.get('take'), 20, 100),
+          skip: intParam(url.searchParams.get('skip'), 0, Number.MAX_SAFE_INTEGER),
+          published: boolParam(url.searchParams.get('published')),
+          q: url.searchParams.get('q') ?? undefined
+        })
+      );
+    }
+    if (method === 'POST') {
+      const user = requireScope('posts:write');
+      const input = validate(await readJson(req), false) as PostInput;
+      const post = posts.create(user.id, input);
+      hub.publish('posts', 'posts.created', post, ctx.correlationId);
+      return sendJson(res, 201, post);
+    }
+    throw errors.method();
+  }
+
+  async function one(id: string, { method, res, ctx, hub, req, requireScope }: MockCall) {
+    if (method === 'GET') {
+      requireScope('posts:read');
+      return sendJson(res, 200, posts.get(id));
+    }
+    if (method === 'PATCH') {
+      requireScope('posts:write');
+      const post = posts.update(id, validate(await readJson(req), true));
+      hub.publish('posts', 'posts.updated', post, ctx.correlationId);
+      return sendJson(res, 200, post);
+    }
+    if (method === 'DELETE') {
+      requireScope('posts:write');
+      posts.remove(id);
+      hub.publish('posts', 'posts.deleted', { id }, ctx.correlationId);
+      return sendEmpty(res);
+    }
+    throw errors.method();
+  }
+
+  return async (call) => {
+    if (call.path === PATH_POSTS) {
+      await list(call);
+      return true;
+    }
+    const match = item.exec(call.path);
+    if (!match?.[1]) return false;
+    await one(decodeURIComponent(match[1]), call);
+    return true;
+  };
+}

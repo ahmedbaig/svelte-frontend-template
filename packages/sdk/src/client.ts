@@ -1,42 +1,20 @@
 import {
+  AUTH_PATHS,
   CORRELATION_ID_HEADER,
+  CSRF_HEADER,
   REQUEST_ID_HEADER,
-  networkError,
-  parseErrorResponse,
-  readIds,
-  type RequestIds
-} from './errors';
+  SAFE_METHODS
+} from './constants';
+import { networkError, parseErrorResponse, readIds } from './errors';
 import { pageCorrelationId, uuidv7 } from './ids';
-
-export type Query = Record<string, string | number | boolean | null | undefined>;
-
-export interface RequestOptions {
-  query?: Query;
-  body?: unknown;
-  correlationId?: string;
-  signal?: AbortSignal;
-}
-
-export interface ApiResponse<T> extends RequestIds {
-  status: number;
-  data: T;
-}
-
-export interface ApiClientOptions {
-  baseUrl?: string;
-  fetch?: typeof fetch;
-  correlationId?: string;
-  requestId?: () => string;
-}
-
-export interface ApiClient {
-  readonly baseUrl: string;
-  send<T>(method: string, path: string, options?: RequestOptions): Promise<ApiResponse<T>>;
-  get<T>(path: string, options?: RequestOptions): Promise<T>;
-  post<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
-  patch<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T>;
-  delete<T = void>(path: string, options?: RequestOptions): Promise<T>;
-}
+import type {
+  ApiClient,
+  ApiClientOptions,
+  ApiResponse,
+  Query,
+  RequestIds,
+  RequestOptions
+} from './types';
 
 export function buildUrl(baseUrl: string, path: string, query: Query = {}): string {
   const search = new URLSearchParams();
@@ -62,6 +40,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
   const nextRequestId = options.requestId ?? (() => uuidv7());
   const defaultCorrelationId = options.correlationId ?? pageCorrelationId;
+  let unauthorized = options.onUnauthorized ?? null;
+
+  function headersFor(method: string, ids: RequestIds, hasBody: boolean): Headers {
+    const headers = new Headers({
+      Accept: 'application/json',
+      [REQUEST_ID_HEADER]: ids.requestId,
+      [CORRELATION_ID_HEADER]: ids.correlationId
+    });
+    if (hasBody) headers.set('Content-Type', 'application/json');
+    if (!SAFE_METHODS.includes(method)) headers.set(CSRF_HEADER, '1');
+    return headers;
+  }
 
   async function send<T>(
     method: string,
@@ -72,18 +62,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       requestId: nextRequestId(),
       correlationId: request.correlationId ?? defaultCorrelationId
     };
-    const headers = new Headers({
-      Accept: 'application/json',
-      [REQUEST_ID_HEADER]: sent.requestId,
-      [CORRELATION_ID_HEADER]: sent.correlationId
-    });
-    if (request.body !== undefined) headers.set('Content-Type', 'application/json');
 
     let response: Response;
     try {
       response = await doFetch(buildUrl(baseUrl, path, request.query), {
         method,
-        headers,
+        headers: headersFor(method, sent, request.body !== undefined),
         credentials: 'include',
         body: request.body === undefined ? undefined : JSON.stringify(request.body),
         signal: request.signal
@@ -93,6 +77,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       throw networkError(sent, error);
     }
 
+    const canRetry = request.retry !== false && !AUTH_PATHS.includes(path) && unauthorized;
+    if (response.status === 401 && canRetry && (await unauthorized?.())) {
+      return send<T>(method, path, { ...request, retry: false });
+    }
     if (!response.ok) throw await parseErrorResponse(response, sent);
     const data = (await readBody(response)) as T;
     return { status: response.status, data, ...readIds(response, sent) };
@@ -104,8 +92,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     get: (path, request) => send<never>('GET', path, request).then((r) => r.data),
     post: (path, body, request) =>
       send<never>('POST', path, { ...request, body }).then((r) => r.data),
+    put: (path, body, request) =>
+      send<never>('PUT', path, { ...request, body }).then((r) => r.data),
     patch: (path, body, request) =>
       send<never>('PATCH', path, { ...request, body }).then((r) => r.data),
-    delete: (path, request) => send<never>('DELETE', path, request).then((r) => r.data)
+    delete: (path, request) => send<never>('DELETE', path, request).then((r) => r.data),
+    onUnauthorized: (handler) => {
+      unauthorized = handler;
+    }
   };
 }

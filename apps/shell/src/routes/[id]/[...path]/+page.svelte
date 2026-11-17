@@ -1,9 +1,9 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { apiBase } from '$lib/env';
-  import ModuleHost from '$lib/ModuleHost.svelte';
-  import { useShell } from '$lib/shell.svelte';
+  import { apiBase } from '#lib/env.ts';
+  import ModuleHost from '#lib/components/ModuleHost.svelte';
+  import { useShell } from '#lib/shell/shell.svelte.ts';
   import type { ModuleContext } from '@dashboard/sdk';
   import { EmptyState, Panel } from '@dashboard/ui';
 

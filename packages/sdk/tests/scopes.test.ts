@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterByScope, hasScope } from './scopes';
-import { pageInfo } from './types';
+import { filterByScope, hasScope, pageInfo } from '../src';
 
 describe('hasScope', () => {
   it('matches exact and wildcard features', () => {

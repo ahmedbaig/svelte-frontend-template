@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ToastItem } from '../toaster.svelte';
+  import type { ToastItem } from '../types';
 
   interface Props {
     toast: ToastItem;

@@ -1,13 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { ToastStore } from '../toaster.svelte';
-import Button from './Button.svelte';
-import Eyebrow from './Eyebrow.svelte';
-import Input from './Input.svelte';
-import StatusDot from './StatusDot.svelte';
-import Toaster from './Toaster.svelte';
-import Toggle from './Toggle.svelte';
+import { ToastStore } from '../src/toaster.svelte';
+import Button from '../src/components/Button.svelte';
+import Eyebrow from '../src/components/Eyebrow.svelte';
+import Input from '../src/components/Input.svelte';
+import StatusDot from '../src/components/StatusDot.svelte';
+import Toaster from '../src/components/Toaster.svelte';
+import Toggle from '../src/components/Toggle.svelte';
 
 const text = (value: string) => createRawSnippet(() => ({ render: () => `<span>${value}</span>` }));
 

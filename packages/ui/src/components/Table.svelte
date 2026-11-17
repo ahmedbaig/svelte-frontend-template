@@ -1,13 +1,5 @@
-<script lang="ts" module>
-  export interface Column {
-    key: string;
-    label: string;
-    align?: 'left' | 'right' | 'center';
-    width?: string;
-  }
-</script>
-
 <script lang="ts" generics="T">
+  import type { Column } from '../types';
   import type { Snippet } from 'svelte';
 
   interface Props {

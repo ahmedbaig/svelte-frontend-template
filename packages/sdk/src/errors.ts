@@ -1,32 +1,5 @@
-export const REQUEST_ID_HEADER = 'X-Request-ID';
-export const CORRELATION_ID_HEADER = 'X-Correlation-ID';
-
-export interface FieldError {
-  field: string;
-  rule: string;
-  message: string;
-}
-
-export interface ErrorItem {
-  code: string;
-  message: string;
-  customerActions?: string[];
-  supportActions?: string[];
-  fields?: FieldError[];
-}
-
-export interface ErrorEnvelope {
-  requestId: string;
-  correlationId: string;
-  errors: ErrorItem[];
-}
-
-export interface RequestIds {
-  requestId: string;
-  correlationId: string;
-}
-
-export const NETWORK_ERROR_CODE = 'E0-network';
+import { CORRELATION_ID_HEADER, NETWORK_ERROR_CODE, REQUEST_ID_HEADER } from './constants';
+import type { ErrorEnvelope, ErrorItem, FieldError, RequestIds } from './types';
 
 export class ApiError extends Error {
   override readonly name = 'ApiError';

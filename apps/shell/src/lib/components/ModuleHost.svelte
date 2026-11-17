@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { ManifestEntry, ModuleContext, ModuleHandle } from '@dashboard/sdk';
-  import { EmptyState, Panel } from '@dashboard/ui';
+  import { EmptyState, Panel, liquid } from '@dashboard/ui';
   import { untrack } from 'svelte';
-  import { loadModule } from './load-module';
+  import { loadModule } from '../shell/load-module.ts';
+  import type { ModuleStatus } from '../types.ts';
 
   interface Props {
     entry: ManifestEntry;
@@ -12,7 +13,7 @@
   let { entry, ctx }: Props = $props();
 
   let target = $state<HTMLElement>();
-  let status = $state<'loading' | 'mounted' | 'error'>('loading');
+  let status = $state<ModuleStatus>('loading');
   let message = $state('');
 
   function start(element: HTMLElement, url: string, context: ModuleContext) {
@@ -47,7 +48,7 @@
   });
 </script>
 
-<div class="host" data-module-host={entry.id} data-status={status}>
+<div class="host" data-module-host={entry.id} data-status={status} use:liquid={{ key: status }}>
   {#if status === 'loading'}
     <p class="loading">Loading {entry.title}</p>
   {:else if status === 'error'}

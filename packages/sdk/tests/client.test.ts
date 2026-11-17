@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildUrl, createApiClient } from './client';
-import { ApiError, NETWORK_ERROR_CODE } from './errors';
-import { uuidv7 } from './ids';
+import { buildUrl, createApiClient, ApiError, NETWORK_ERROR_CODE, uuidv7 } from '../src';
 
 function fakeFetch(response: () => Response) {
   return vi.fn<typeof globalThis.fetch>(async () => response());

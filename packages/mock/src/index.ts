@@ -2,14 +2,13 @@ import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
-import { createMockApi, type MockApiOptions } from './api.ts';
+import { createMockApi } from './api.ts';
+import { CONTENT_TYPES, MODULE_BASE } from './constants.ts';
+import type { MockPluginOptions, ServeModuleOptions } from './types.ts';
 
 export { createMockApi } from './api.ts';
-export type { MockApiOptions, User } from './api.ts';
-
-export interface MockPluginOptions extends MockApiOptions {
-  enabled?: boolean;
-}
+export { MOCK_LOGIN } from './constants.ts';
+export type { MockApiOptions, MockPluginOptions, ServeModuleOptions, User } from './types.ts';
 
 export function isMockEnabled(): boolean {
   return process.env.PUBLIC_MOCK === '1' || process.env.PUBLIC_MOCK === 'true';
@@ -34,19 +33,7 @@ export function mockApi(options: MockPluginOptions = {}): Plugin {
   };
 }
 
-const contentTypes: Record<string, string> = {
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.map': 'application/json; charset=utf-8'
-};
-
-export interface ServeModuleOptions {
-  dir: string;
-  base?: string;
-}
-
-export function serveModule({ dir, base = '/module' }: ServeModuleOptions): Plugin {
+export function serveModule({ dir, base = MODULE_BASE }: ServeModuleOptions): Plugin {
   const root = resolve(dir);
 
   return {
@@ -63,7 +50,7 @@ export function serveModule({ dir, base = '/module' }: ServeModuleOptions): Plug
         } catch {
           return next();
         }
-        res.setHeader('Content-Type', contentTypes[extname(file)] ?? 'application/octet-stream');
+        res.setHeader('Content-Type', CONTENT_TYPES[extname(file)] ?? 'application/octet-stream');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Cache-Control', 'no-cache');
         createReadStream(file).pipe(res);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { useShell } from '$lib/shell.svelte';
+  import { useShell } from '#lib/shell/shell.svelte.ts';
   import { Badge, EmptyState, Eyebrow, Panel } from '@dashboard/ui';
 
   const shell = useShell();

@@ -1,94 +1,157 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createEventHub } from './events.ts';
+import { createAuthStore, sessionTopic } from './auth.ts';
 import {
-  MockError,
-  cookies,
-  errors,
-  header,
-  readJson,
-  sendEmpty,
-  sendError,
-  sendJson,
-  type RequestContext
-} from './http.ts';
-import { createPostStore, validate, type PostInput } from './posts.ts';
+  CSRF_HEADER,
+  MIN_PASSWORD_LENGTH,
+  PATH_DEV_LOGIN,
+  PATH_EVENTS,
+  PATH_LOGIN,
+  PATH_LOGOUT,
+  PATH_PASSWORD,
+  PATH_REFRESH,
+  PATH_REVOKE_OTHERS,
+  PATH_SESSION,
+  PATH_SESSIONS
+} from './constants.ts';
+import { createEventHub } from './events.ts';
+import { createFeatures } from './features/index.ts';
+import { MockError, errors, header, readJson, sendEmpty, sendError, sendJson } from './http.ts';
+import type { FieldError, MockApiOptions, MockCall, Next, RequestContext, User } from './types.ts';
 
-export interface User {
-  id: string;
-  email: string;
-  name: string;
-  roles: string[];
-  features: string[];
-}
+const SAFE = ['GET', 'HEAD', 'OPTIONS'];
 
-export interface MockApiOptions {
-  pingMs?: number;
-}
-
-type Next = (error?: unknown) => void;
-
-const SID = 'sid';
-
-function strings(value: unknown): string[] {
+export function strings(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : [];
 }
 
-function intParam(value: string | null, fallback: number, max: number): number {
-  const parsed = Number.parseInt(value ?? '', 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, max) : fallback;
+export function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
-function boolParam(value: string | null): boolean | undefined {
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  return undefined;
+function hasScope(user: User, scope: string): boolean {
+  const [area] = scope.split(':');
+  return [scope, `${area}:*`, '*'].some((feature) => user.features.includes(feature));
+}
+
+export function required(body: Record<string, unknown>, fields: Record<string, string>): void {
+  const missing: FieldError[] = Object.entries(fields)
+    .filter(([field]) => !text(body[field]))
+    .map(([field, message]) => ({ field, rule: 'required', message }));
+  if (missing.length > 0) throw errors.validation(missing);
 }
 
 export function createMockApi(options: MockApiOptions = {}) {
-  const posts = createPostStore();
   const hub = createEventHub({ pingMs: options.pingMs });
-  const sessions = new Map<string, User>();
-
-  function currentUser(req: IncomingMessage): User {
-    const sid = cookies(req)[SID];
-    const user = sid ? sessions.get(sid) : undefined;
-    if (!user) throw errors.unauthorized();
-    return user;
-  }
-
-  function requireScope(req: IncomingMessage, scope: string): User {
-    const user = currentUser(req);
-    if (!user.features.includes(scope)) throw errors.forbidden(scope);
-    return user;
-  }
+  const auth = createAuthStore(hub, options.accessTtlS, options.now);
+  const features = createFeatures();
 
   async function devLogin(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readJson(req);
-    const email = typeof body.email === 'string' ? body.email.trim() : '';
+    const email = text(body.email);
     if (!email.includes('@')) {
       throw errors.validation([{ field: 'email', rule: 'email', message: 'Enter a valid email' }]);
     }
     const user: User = {
       id: randomUUID(),
       email,
-      name: typeof body.name === 'string' && body.name.trim() ? body.name.trim() : email,
+      name: text(body.name) || email,
       roles: strings(body.roles),
       features: strings(body.features)
     };
-    const sid = randomUUID();
-    sessions.set(sid, user);
-    res.setHeader('Set-Cookie', `${SID}=${sid}; Path=/; HttpOnly; SameSite=Lax`);
-    sendJson(res, 200, { user });
+    const issued = auth.start(req, res, user);
+    sendJson(res, 200, { user: issued.user, session: issued.session });
   }
 
-  function logout(req: IncomingMessage, res: ServerResponse): void {
-    const sid = cookies(req)[SID];
-    if (sid) sessions.delete(sid);
-    res.setHeader('Set-Cookie', `${SID}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
-    sendEmpty(res);
+  async function login(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readJson(req);
+    required(body, { email: 'Enter your email', password: 'Enter your password' });
+    sendJson(res, 200, auth.login(req, res, text(body.email), String(body.password)));
+  }
+
+  async function changePassword(call: MockCall): Promise<void> {
+    const body = await readJson(call.req);
+    required(body, {
+      currentPassword: 'Enter your current password',
+      newPassword: 'Enter a new password'
+    });
+    if (String(body.newPassword).length < MIN_PASSWORD_LENGTH) {
+      throw errors.validation([
+        {
+          field: 'newPassword',
+          rule: 'min',
+          message: `Use at least ${MIN_PASSWORD_LENGTH} characters`
+        }
+      ]);
+    }
+    auth.changePassword(call.caller(), String(body.currentPassword), String(body.newPassword));
+    sendJson(call.res, 200, {});
+  }
+
+  async function core(call: MockCall): Promise<boolean> {
+    const { req, res, method, path, url } = call;
+    const only = (expected: string) => {
+      if (method !== expected) throw errors.method();
+    };
+
+    switch (path) {
+      case PATH_SESSION:
+        if (method === 'DELETE') {
+          auth.logout(req, res);
+          sendEmpty(res);
+          return true;
+        }
+        only('GET');
+        sendJson(res, 200, auth.current(req));
+        return true;
+      case PATH_DEV_LOGIN:
+        only('POST');
+        await devLogin(req, res);
+        return true;
+      case PATH_LOGIN:
+        only('POST');
+        await login(req, res);
+        return true;
+      case PATH_REFRESH:
+        only('POST');
+        sendJson(res, 200, auth.refresh(req, res));
+        return true;
+      case PATH_LOGOUT:
+        only('POST');
+        auth.logout(req, res);
+        sendJson(res, 200, {});
+        return true;
+      case PATH_EVENTS: {
+        only('GET');
+        const session = call.caller();
+        const topics = (url.searchParams.get('topics') ?? '').split(',').filter(Boolean);
+        hub.subscribe(req, res, [...topics, sessionTopic(session.sid)]);
+        return true;
+      }
+      case PATH_SESSIONS:
+        only('GET');
+        sendJson(res, 200, auth.list(call.caller()));
+        return true;
+      case PATH_REVOKE_OTHERS:
+        only('POST');
+        sendJson(res, 200, { revoked: auth.revokeOthers(call.caller()) });
+        return true;
+      case PATH_PASSWORD:
+        only('PUT');
+        await changePassword(call);
+        return true;
+    }
+
+    const revoke = new RegExp(`^${PATH_SESSIONS}/([^/]+)$`).exec(path);
+    if (revoke?.[1]) {
+      only('DELETE');
+      auth.revoke(call.caller(), decodeURIComponent(revoke[1]));
+      sendJson(res, 200, {});
+      return true;
+    }
+    return false;
   }
 
   async function route(
@@ -99,71 +162,33 @@ export function createMockApi(options: MockApiOptions = {}) {
   ): Promise<void> {
     const method = req.method ?? 'GET';
     const path = url.pathname.replace(/\/+$/, '');
+    if (!SAFE.includes(method) && !header(req, CSRF_HEADER)) throw errors.csrf();
 
-    if (path === '/api/v1/session') {
-      if (method === 'GET') return sendJson(res, 200, { user: currentUser(req) });
-      if (method === 'DELETE') return logout(req, res);
-      throw errors.method();
-    }
-
-    if (path === '/api/v1/session/dev-login') {
-      if (method === 'POST') return devLogin(req, res);
-      throw errors.method();
-    }
-
-    if (path === '/api/v1/events') {
-      if (method !== 'GET') throw errors.method();
-      currentUser(req);
-      const topics = (url.searchParams.get('topics') ?? '').split(',').filter(Boolean);
-      return hub.subscribe(req, res, topics);
-    }
-
-    if (path === '/api/v1/posts') {
-      if (method === 'GET') {
-        requireScope(req, 'posts:read');
-        return sendJson(
-          res,
-          200,
-          posts.list({
-            take: intParam(url.searchParams.get('take'), 20, 100),
-            skip: intParam(url.searchParams.get('skip'), 0, Number.MAX_SAFE_INTEGER),
-            published: boolParam(url.searchParams.get('published')),
-            q: url.searchParams.get('q') ?? undefined
-          })
-        );
+    const call: MockCall = {
+      req,
+      res,
+      url,
+      method,
+      path,
+      ctx,
+      hub,
+      auth,
+      caller: () => auth.caller(req),
+      requireScope: (scope) => {
+        const { user } = auth.caller(req);
+        if (!hasScope(user, scope)) throw errors.forbidden(scope);
+        return user;
+      },
+      requireRole: (role) => {
+        const session = auth.caller(req);
+        if (!session.user.roles.includes(role)) throw errors.role(role);
+        return session;
       }
-      if (method === 'POST') {
-        const user = requireScope(req, 'posts:write');
-        const input = validate(await readJson(req), false) as PostInput;
-        const post = posts.create(user.id, input);
-        hub.publish('posts', 'posts.created', post, ctx.correlationId);
-        return sendJson(res, 201, post);
-      }
-      throw errors.method();
+    };
+    if (await core(call)) return;
+    for (const feature of features) {
+      if (await feature(call)) return;
     }
-
-    const match = /^\/api\/v1\/posts\/([^/]+)$/.exec(path);
-    if (match?.[1]) {
-      const id = decodeURIComponent(match[1]);
-      if (method === 'GET') {
-        requireScope(req, 'posts:read');
-        return sendJson(res, 200, posts.get(id));
-      }
-      if (method === 'PATCH') {
-        requireScope(req, 'posts:write');
-        const post = posts.update(id, validate(await readJson(req), true));
-        hub.publish('posts', 'posts.updated', post, ctx.correlationId);
-        return sendJson(res, 200, post);
-      }
-      if (method === 'DELETE') {
-        requireScope(req, 'posts:write');
-        posts.remove(id);
-        hub.publish('posts', 'posts.deleted', { id }, ctx.correlationId);
-        return sendEmpty(res);
-      }
-      throw errors.method();
-    }
-
     throw errors.route();
   }
 
@@ -194,5 +219,5 @@ export function createMockApi(options: MockApiOptions = {}) {
     }
   }
 
-  return { handle, hub };
+  return { handle, hub, auth };
 }

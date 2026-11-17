@@ -1,13 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { apiBase } from '$lib/env';
-  import { devScopes, moduleInfo } from '$lib/module-info';
-  import PostsModule from '$lib/PostsModule.svelte';
+  import { apiBase } from '#lib/env.ts';
+  import { devScopes, moduleInfo } from '#lib/constants.ts';
+  import PostsModule from '#lib/PostsModule.svelte';
   import { Session, canDevLogin, createApiClient, type ModuleContext } from '@dashboard/sdk';
   import { Button, DevLogin, EmptyState, Panel, Splash } from '@dashboard/ui';
   import { onMount } from 'svelte';
 
-  const session = new Session(createApiClient({ baseUrl: apiBase }));
+  const session = new Session(createApiClient({ baseUrl: apiBase }), { mode: 'dev' });
   const devLoginAllowed = canDevLogin(location.hostname);
 
   const ctx = $derived<ModuleContext | null>(

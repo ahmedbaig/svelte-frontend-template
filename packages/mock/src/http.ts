@@ -1,23 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-
-export interface FieldError {
-  field: string;
-  rule: string;
-  message: string;
-}
-
-export interface ErrorItem {
-  code: string;
-  message: string;
-  customerActions?: string[];
-  supportActions?: string[];
-  fields?: FieldError[];
-}
-
-export interface RequestContext {
-  requestId: string;
-  correlationId: string;
-}
+import type { ErrorItem, FieldError, RequestContext } from './types.ts';
 
 export class MockError extends Error {
   readonly status: number;
@@ -36,6 +18,43 @@ export const errors = {
       code: 'E401-1',
       message: 'Sign in to continue',
       customerActions: ['Sign in again']
+    }),
+  expired: () =>
+    new MockError(401, {
+      code: 'E401-2',
+      message: 'Your session expired',
+      customerActions: ['Sign in again']
+    }),
+  revoked: () =>
+    new MockError(401, {
+      code: 'E401-1',
+      message: 'This session was signed out',
+      customerActions: ['Sign in again']
+    }),
+  credentials: () =>
+    new MockError(401, {
+      code: 'E401-1',
+      message: 'Email or password is wrong',
+      customerActions: ['Sign in and try again']
+    }),
+  signInAgain: () =>
+    new MockError(401, {
+      code: 'E401-1',
+      message: 'Sign in again',
+      customerActions: ['Sign in again']
+    }),
+  disabled: () => new MockError(403, { code: 'E403-1', message: 'This account is disabled' }),
+  wrongPassword: () =>
+    new MockError(422, {
+      code: 'E422-1',
+      message: 'Validation failed',
+      fields: [{ field: 'currentPassword', rule: 'match', message: 'Current password is wrong' }]
+    }),
+  role: (role: string) =>
+    new MockError(403, {
+      code: 'E403-1',
+      message: `Needs the ${role} role`,
+      customerActions: ['Ask an admin for access']
     }),
   forbidden: (scope: string) =>
     new MockError(403, {
@@ -56,6 +75,13 @@ export const errors = {
       message: 'Request body is not valid JSON',
       supportActions: ['Send a JSON body with Content-Type application/json']
     }),
+  badRequest: (fields: FieldError[]) =>
+    new MockError(400, {
+      code: 'E400-2',
+      message: 'Invalid request',
+      customerActions: ['Fix the request and try again'],
+      fields
+    }),
   validation: (fields: FieldError[]) =>
     new MockError(422, {
       code: 'E422-1',
@@ -63,6 +89,12 @@ export const errors = {
       customerActions: ['Fix the highlighted fields and try again'],
       supportActions: ['Check the request body against the API schema'],
       fields
+    }),
+  csrf: () =>
+    new MockError(403, {
+      code: 'E403-2',
+      message: 'Missing X-Dashboard-Request header',
+      supportActions: ['Send X-Dashboard-Request: 1 on every write']
     }),
   route: () => new MockError(404, { code: 'E404-0', message: 'Route not found' }),
   method: () => new MockError(405, { code: 'E405-1', message: 'Method not allowed' })

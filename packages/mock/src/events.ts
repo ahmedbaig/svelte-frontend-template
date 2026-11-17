@@ -1,21 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { DEFAULT_PING_MS, EVENT_HISTORY_SIZE, SSE_RETRY_MS } from './constants.ts';
 import { header } from './http.ts';
+import type { EventClient, EventHubOptions, StoredEvent } from './types.ts';
 
-export interface StoredEvent {
-  streamId: string;
-  topic: string;
-  type: string;
-  payload: string;
-}
-
-interface Client {
-  res: ServerResponse;
-  topics: Set<string>;
-}
-
-export function createEventHub({ pingMs = 15_000, historySize = 200 } = {}) {
-  const clients = new Set<Client>();
+export function createEventHub({
+  pingMs = DEFAULT_PING_MS,
+  historySize = EVENT_HISTORY_SIZE
+}: EventHubOptions = {}) {
+  const clients = new Set<EventClient>();
   const history: StoredEvent[] = [];
   let sequence = 0;
   let lastMs = 0;
@@ -42,7 +35,12 @@ export function createEventHub({ pingMs = 15_000, historySize = 200 } = {}) {
       return clients.size;
     },
 
-    publish(topic: string, type: string, data: unknown, correlationId: string): void {
+    publish(
+      topic: string,
+      type: string,
+      data: unknown,
+      correlationId: string = randomUUID()
+    ): void {
       const envelope = {
         topic,
         type,
@@ -63,14 +61,14 @@ export function createEventHub({ pingMs = 15_000, historySize = 200 } = {}) {
     },
 
     subscribe(req: IncomingMessage, res: ServerResponse, topics: string[]): void {
-      const client: Client = { res, topics: new Set(topics) };
+      const client: EventClient = { res, topics: new Set(topics) };
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no'
       });
-      res.write('retry: 2000\n\n');
+      res.write(`retry: ${SSE_RETRY_MS}\n\n`);
 
       const lastEventId = header(req, 'last-event-id');
       if (lastEventId) {

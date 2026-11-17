@@ -1,36 +1,8 @@
 import { newCorrelationId, type ApiClient, type Page } from '@dashboard/sdk';
+import { POSTS_PATH } from '../constants';
+import type { Post, PostInput, PostsQuery } from './types';
 
-export interface Post {
-  id: string;
-  authorId: string;
-  title: string;
-  body: string;
-  views: number;
-  published: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface PostInput {
-  title: string;
-  body: string;
-  published: boolean;
-}
-
-export type PostsQuery = {
-  take: number;
-  skip: number;
-  q?: string;
-  published?: boolean;
-};
-
-export type PostEvents = {
-  'posts.created': Post;
-  'posts.updated': Post;
-  'posts.deleted': { id: string };
-};
-
-const path = (id?: string) => (id ? `/api/v1/posts/${encodeURIComponent(id)}` : '/api/v1/posts');
+const path = (id?: string) => (id ? `${POSTS_PATH}/${encodeURIComponent(id)}` : POSTS_PATH);
 
 export function postsApi(client: ApiClient) {
   return {
@@ -44,5 +16,3 @@ export function postsApi(client: ApiClient) {
     remove: (id: string) => client.delete(path(id), { correlationId: newCorrelationId() })
   };
 }
-
-export type PostsApi = ReturnType<typeof postsApi>;

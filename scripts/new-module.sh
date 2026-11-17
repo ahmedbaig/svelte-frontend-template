@@ -34,7 +34,7 @@ mkdir -p "$dest"
 (cd "$src" && tar --exclude=node_modules --exclude=dist --exclude=.svelte-kit -cf - .) | (cd "$dest" && tar -xf -)
 
 perl -pi -e "s#\@dashboard/example#\@dashboard/$name#g" "$dest/package.json"
-perl -pi -e "s#id: 'posts'#id: '$name'#; s#title: 'Posts'#title: '$title'#" "$dest/src/lib/module-info.ts"
+perl -pi -e "s#id: 'posts'#id: '$name'#; s#title: 'Posts'#title: '$title'#" "$dest/src/lib/constants.ts"
 perl -pi -e "s#port: 5174#port: $port#; s#port: 4174#port: $preview_port#" "$dest/vite.config.ts"
 perl -pi -e "s#<title>Posts</title>#<title>$title</title>#" "$dest/src/app.html"
 
@@ -43,7 +43,7 @@ Created apps/$name (dev on :$port, preview on :$preview_port).
 
 Next:
   1. pnpm install
-  2. Replace src/lib/posts with the $title feature and set scopes and topics in src/lib/module-info.ts.
+  2. Replace src/lib/posts with the $title feature and set scopes and topics in src/lib/constants.ts.
   3. Add the module to apps/shell/static/manifest.dev.json:
        { "id": "$name", "title": "$title", "url": "http://localhost:$port/src/module.ts", "scope": "<scope>" }
   4. pnpm --filter @dashboard/$name dev

@@ -1,23 +1,5 @@
-export type ToastTone = 'info' | 'success' | 'error';
-
-export interface ToastInput {
-  tone?: ToastTone;
-  title: string;
-  message?: string;
-  meta?: string;
-  timeoutMs?: number;
-}
-
-export interface ToastItem extends Required<Omit<ToastInput, 'message' | 'meta'>> {
-  id: number;
-  message?: string;
-  meta?: string;
-}
-
-export interface ErrorLike {
-  message: string;
-  requestId?: string;
-}
+import { TOAST_ERROR_TIMEOUT_MS, TOAST_TIMEOUT_MS } from './constants';
+import type { ErrorLike, ToastInput, ToastItem } from './types';
 
 export class ToastStore {
   items = $state<ToastItem[]>([]);
@@ -26,7 +8,7 @@ export class ToastStore {
 
   push(input: ToastInput): number {
     const id = this.#next++;
-    const item: ToastItem = { tone: 'info', timeoutMs: 6000, ...input, id };
+    const item: ToastItem = { tone: 'info', timeoutMs: TOAST_TIMEOUT_MS, ...input, id };
     this.items = [...this.items, item];
     if (item.timeoutMs > 0) {
       this.#timers.set(
@@ -43,7 +25,7 @@ export class ToastStore {
       title,
       message: error.message,
       meta: error.requestId ? `Request ${error.requestId}` : undefined,
-      timeoutMs: 10000
+      timeoutMs: TOAST_ERROR_TIMEOUT_MS
     });
   }
 

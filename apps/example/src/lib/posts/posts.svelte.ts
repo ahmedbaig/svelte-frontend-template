@@ -1,12 +1,11 @@
 import { ApiError, pageInfo } from '@dashboard/sdk';
-import type { Post, PostInput, PostsApi } from './api';
-
-export type FieldErrors = Record<string, string>;
+import { PAGE_SIZE } from '../constants';
+import type { FieldErrors, Post, PostInput, PostsApi } from './types';
 
 export class PostsList {
   items = $state<Post[]>([]);
   total = $state(0);
-  take = $state(10);
+  take = $state(PAGE_SIZE);
   skip = $state(0);
   query = $state('');
   loading = $state(false);

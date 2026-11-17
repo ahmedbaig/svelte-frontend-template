@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, parseErrorResponse, type ErrorEnvelope } from './errors';
+import { ApiError, parseErrorResponse, type ErrorEnvelope } from '../src';
 
 const sent = { requestId: 'req-sent', correlationId: 'corr-sent' };
 

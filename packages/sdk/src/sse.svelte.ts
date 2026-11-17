@@ -1,44 +1,14 @@
 import { buildUrl } from './client';
-
-export const EVENTS_PATH = '/api/v1/events';
-
-export type StreamStatus = 'connecting' | 'open' | 'closed';
-
-export interface SseEnvelope<T = unknown> {
-  topic: string;
-  type: string;
-  id: string;
-  data: T;
-  correlationId: string;
-  at: string;
-}
-
-export type EventHandler<T> = (event: SseEnvelope<T>) => void;
-
-export interface EventSourceLike {
-  readonly readyState: number;
-  onopen: ((event: Event) => void) | null;
-  onerror: ((event: Event) => void) | null;
-  addEventListener(type: string, listener: (event: MessageEvent<string>) => void): void;
-  close(): void;
-}
-
-export type EventSourceFactory = (url: string, init: EventSourceInit) => EventSourceLike;
-
-export interface BackoffOptions {
-  initialMs: number;
-  maxMs: number;
-}
-
-export interface EventStreamOptions {
-  baseUrl?: string;
-  topics: string[];
-  withCredentials?: boolean;
-  backoff?: BackoffOptions;
-  createEventSource?: EventSourceFactory;
-}
-
-const CLOSED = 2;
+import { DEFAULT_BACKOFF, EVENTS_PATH, EVENT_SOURCE_CLOSED } from './constants';
+import type {
+  BackoffOptions,
+  EventHandler,
+  EventSourceFactory,
+  EventSourceLike,
+  EventStreamOptions,
+  SseEnvelope,
+  StreamStatus
+} from './types';
 
 export function backoffDelay(attempt: number, { initialMs, maxMs }: BackoffOptions): number {
   return Math.min(maxMs, initialMs * 2 ** attempt);
@@ -63,7 +33,7 @@ export class EventStream<Events extends Record<string, unknown> = Record<string,
     this.url = buildUrl(options.baseUrl ?? '', EVENTS_PATH, { topics: options.topics.join(',') });
     this.#create = options.createEventSource ?? ((url, init) => new EventSource(url, init));
     this.#withCredentials = options.withCredentials ?? true;
-    this.#backoff = options.backoff ?? { initialMs: 1000, maxMs: 30000 };
+    this.#backoff = options.backoff ?? DEFAULT_BACKOFF;
     this.#connect();
   }
 
@@ -115,7 +85,7 @@ export class EventStream<Events extends Record<string, unknown> = Record<string,
     };
     source.onerror = () => {
       if (this.#stopped || source !== this.#source) return;
-      if (source.readyState === CLOSED) {
+      if (source.readyState === EVENT_SOURCE_CLOSED) {
         source.close();
         this.#retry();
         return;

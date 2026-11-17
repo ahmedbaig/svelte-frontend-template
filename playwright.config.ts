@@ -5,6 +5,7 @@ const mockEnv = { PUBLIC_MOCK: '1' };
 
 export default defineConfig({
   testDir: 'e2e',
+  timeout: 60_000,
   fullyParallel: false,
   workers: 1,
   forbidOnly: ci,

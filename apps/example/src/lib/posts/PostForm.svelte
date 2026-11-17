@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Button, Input, Textarea, Toggle } from '@dashboard/ui';
-  import type { PostInput } from './api';
-  import type { FieldErrors } from './posts.svelte';
+  import type { FieldErrors, PostInput } from './types';
 
   interface Props {
     onsubmit: (input: PostInput) => Promise<FieldErrors | null>;

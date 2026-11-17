@@ -17,8 +17,9 @@
     type DotStatus,
     type ToastStore
   } from '@dashboard/ui';
-  import { moduleInfo } from '../module-info';
-  import { postsApi, type Post, type PostEvents, type PostInput } from './api';
+  import { moduleInfo } from '../constants';
+  import { postsApi } from './api';
+  import type { Post, PostEvents, PostInput } from './types';
   import PostForm from './PostForm.svelte';
   import { PostsList } from './posts.svelte';
 

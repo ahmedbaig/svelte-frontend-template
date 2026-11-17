@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EventStream, backoffDelay, type EventSourceLike } from './sse.svelte';
+import { EventStream, backoffDelay, type EventSourceLike } from '../src';
 
 class FakeEventSource implements EventSourceLike {
   static instances: FakeEventSource[] = [];
